@@ -16,7 +16,7 @@ No necesita instalar nada ni compilar.
 3. El app mostrará como nombre lo que está antes del @. Para poner el nombre real, en SQL Editor:
    `update profiles set name='Alizon Orosco' where email='alizon@tuempresa.com';`
    (puedes pegar varias líneas, una por persona)
-4. Para cambiar o resetear una contraseña: Authentication > Users > los tres puntos del usuario > Send password recovery, o Update user. Cada persona también puede cambiar la suya con el botón "Contraseña" del app.
+4. Para cambiar o resetear una contraseña: Authentication > Users > los tres puntos del usuario > Send password recovery, o Update user. Las personas no pueden cambiar su contraseña: solo tú la asignas y la cambias.
 
 ## 2. GitHub
 1. Crea un repositorio privado.
@@ -30,7 +30,7 @@ No necesita instalar nada ni compilar.
 ## 4. Primer uso
 1. Crea tu usuario y entra a la URL de Vercel con tu correo y contraseña.
 2. Pulsa "Importar Excel" y selecciona tu archivo (hojas PLAN y PDCA).
-3. Crea los usuarios del equipo (ver arriba) y compárteles la URL, su correo y su contraseña.
+3. Crea los usuarios del equipo (ver arriba, cualquier correo sirve) y compárteles la URL, su correo y su contraseña.
 
 ## 5. Alimentar el Excel de SharePoint automáticamente
 La base ya tiene la vista `v_excel` con las mismas columnas de tu Excel. Para empujarla a SharePoint:
