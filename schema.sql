@@ -16,16 +16,23 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 -- 4) Seguridad por filas (solo usuarios con sesión)
 alter table profiles enable row level security;
 alter table tasks enable row level security;
+drop policy if exists "ver perfiles" on profiles;
 create policy "ver perfiles" on profiles for select to authenticated using (true);
+drop policy if exists "editar mi perfil" on profiles;
 create policy "editar mi perfil" on profiles for update to authenticated using (id=auth.uid());
+drop policy if exists "ver tareas" on tasks;
 create policy "ver tareas" on tasks for select to authenticated using (true);
+drop policy if exists "crear tareas" on tasks;
 create policy "crear tareas" on tasks for insert to authenticated with check (true);
+drop policy if exists "editar tareas" on tasks;
 create policy "editar tareas" on tasks for update to authenticated using (true) with check (true);
+drop policy if exists "borrar tareas" on tasks;
 create policy "borrar tareas" on tasks for delete to authenticated using (data->>'assigner'=auth.uid()::text or data->>'assigner' is null);
 
 -- 5) Tiempo real y fotos
-alter publication supabase_realtime add table tasks;
+do $$ begin alter publication supabase_realtime add table tasks; exception when duplicate_object then null; end $$;
 insert into storage.buckets(id,name,public) values('evidencias','evidencias',true) on conflict(id) do nothing;
+drop policy if exists "subir evidencias" on storage.objects;
 create policy "subir evidencias" on storage.objects for insert to authenticated with check (bucket_id='evidencias');
 
 -- 6) Vista con las MISMAS columnas del Excel (para sincronizar con SharePoint)
