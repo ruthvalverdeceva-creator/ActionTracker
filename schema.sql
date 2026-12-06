@@ -4,11 +4,8 @@
 create table if not exists profiles(id uuid primary key references auth.users on delete cascade, name text not null, email text, created_at timestamptz default now());
 create table if not exists tasks(id text primary key, data jsonb not null, updated_at timestamptz default now());
 
--- 2) Solo correos de la empresa pueden crear cuenta (cambia el dominio si hace falta)
-create or replace function public.solo_dominio() returns trigger language plpgsql as $$
-begin if lower(new.email) not like '%@cevalogistics.com' then raise exception 'Solo correos @cevalogistics.com'; end if; return new; end $$;
+-- 2) No hay registro libre: las cuentas las crea el administrador en el panel de Supabase
 drop trigger if exists solo_dominio on auth.users;
-create trigger solo_dominio before insert on auth.users for each row execute function public.solo_dominio();
 
 -- 3) Perfil automático al crear cuenta
 create or replace function public.crear_perfil() returns trigger language plpgsql security definer set search_path=public as $$
