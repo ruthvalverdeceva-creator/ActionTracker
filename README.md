@@ -13,9 +13,16 @@ No necesita instalar nada ni compilar.
 ### Crear los usuarios (tú, como administrador)
 1. Supabase > Authentication > Users > **Add user > Create new user**.
 2. Escribe el correo y la contraseña, y marca **Auto Confirm User**. Repite por cada persona.
-3. El app mostrará como nombre lo que está antes del @. Para poner el nombre real, en SQL Editor:
-   `update profiles set name='Alizon Orosco' where email='alizon@tuempresa.com';`
-   (puedes pegar varias líneas, una por persona)
+3. El app muestra como nombre lo que está antes del @. Para poner el nombre completo de todos de una vez, pega esto en el SQL Editor y cambia los datos (una línea por persona):
+```sql
+update profiles p set name=v.nombre
+from (values
+  ('noemi@correo.com','Noemi Valverde Santos'),
+  ('pablo@correo.com','Pablo Alba Jimenez')
+) as v(correo,nombre)
+where lower(p.email)=lower(v.correo);
+```
+   Al asignar una acción, el app busca por nombre o por correo y muestra ambos.
 4. Para cambiar o resetear una contraseña: Authentication > Users > los tres puntos del usuario > Send password recovery, o Update user. Las personas no pueden cambiar su contraseña: solo tú la asignas y la cambias.
 
 ## 2. GitHub

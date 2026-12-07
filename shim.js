@@ -12,7 +12,7 @@ ready.then(()=>{const add=()=>{const b=document.createElement('button');b.classN
 const user={
  me:async()=>{const u=(await ready).user,{data}=await sb.from('profiles').select('name').eq('id',u.id).maybeSingle();return{id:u.id,name:(data&&data.name)||(u.user_metadata&&u.user_metadata.name)||u.email}},
  profiles:async ids=>{ids=[].concat(ids);const o={};if(!ids.length)return o;const{data}=await sb.from('profiles').select('id,name').in('id',ids);(data||[]).forEach(p=>o[p.id]={id:p.id,name:p.name});return o},
- search:async q=>{q=q.replace(/[%,()]/g,' ').trim();const{data}=await sb.from('profiles').select('id,name').or(`name.ilike.%${q}%,email.ilike.%${q}%`).limit(6);return data||[]}};
+ search:async q=>{const ws=q.replace(/[%,()*]/g,' ').trim().split(/\s+/).filter(Boolean);if(!ws.length)return[];let r=sb.from('profiles').select('id,name,email');ws.forEach(w=>{r=r.or(`name.ilike.%${w}%,email.ilike.%${w}%`)});const{data}=await r.order('name').limit(6);return data||[]}};
 const db={
  collection:n=>({
   onSnapshot:(cb,err)=>{let stop=false,tm;const load=async()=>{const{data,error}=await sb.from(n).select('id,data');if(error)return err&&err({message:error.message});if(!stop)cb({docs:data.map(r=>({id:r.id,data:()=>r.data}))})};load();

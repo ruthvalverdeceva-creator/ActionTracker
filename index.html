@@ -40,6 +40,7 @@ input,textarea,select{width:100%;border:1px solid var(--bd);background:var(--car
 .empty{color:var(--mut);padding:12px;text-align:center}label{font-size:12px;color:var(--mut)}
 .pk{display:inline-block;background:var(--prib);color:var(--pri);border-radius:99px;padding:2px 10px;margin:4px 4px 0 0;font-size:13px;cursor:pointer}
 .big button{font-weight:700;padding:9px 18px}.big button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.res .pr{display:flex;gap:10px;align-items:center}.res>div:hover{background:var(--prib)}.ia{width:30px;height:30px;border-radius:50%;background:var(--prib);color:var(--pri);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
 </style></head><body><div class="wrap">
 <header><h1>Action Tracker · Alicorp</h1><div class="meta" id="me"></div></header>
 <div class="tabs big" id="tipos" style="margin-top:12px"></div>
@@ -61,7 +62,12 @@ function st(t){if(t.status==='Done')return'';const e=eff(t),n=today();if(e<n)ret
 async function resolveNames(){const ids=[...new Set(tasks.flatMap(t=>[t.assigner,...(t.ids||[]),...(t.helpers||[])]).filter(Boolean))];try{const p=await user.profiles(ids);ids.forEach(i=>names[i]=p[i]&&p[i].name||'Alguien')}catch(e){}}
 async function save(t,patch){const n={...t,...patch};delete n.id;delete n._d;try{await db.doc('tasks/'+t.id).set(n)}catch(e){alert('No se pudo guardar: '+(e.message||e.code))}}
 function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.72)};i.onerror=()=>r(f);i.src=URL.createObjectURL(f)})}
-function picker(label,on){const i=h('input',{placeholder:label}),r=h('div');i.oninput=async()=>{r.replaceChildren();if(i.value.trim().length<2)return;try{const hs=await user.search(i.value);if(hs.length){const b=h('div',{class:'res'});hs.slice(0,6).forEach(p=>b.append(h('div',{onclick:()=>{names[p.id]=p.name;on(p.id);r.replaceChildren();i.value=''}},p.name)));r.append(b)}}catch(e){}};return h('div',{},i,r)}
+function picker(label,on){let last=[];const i=h('input',{placeholder:label}),r=h('div'),w=h('div',{},i,r);
+ const pick=p=>{names[p.id]=p.name;on(p.id);last=[];r.replaceChildren();i.value=''};
+ i.oninput=async()=>{r.replaceChildren();last=[];const q=i.value;if(!q.trim())return;try{const hs=await user.search(q);if(i.value!==q)return;last=hs;const b=h('div',{class:'res'});
+  if(!hs.length)b.append(h('div',{class:'meta',style:'cursor:default'},'Sin resultados'));
+  hs.forEach(p=>b.append(h('div',{class:'pr',onclick:()=>pick(p)},h('span',{class:'ia'},ini(p.name)),h('span',{},h('b',{},p.name),h('br'),h('span',{class:'meta'},p.email||'')))));r.append(b)}catch(e){}};
+ w.autoPick=()=>{if(last.length===1){pick(last[0]);return true}return false};w.hasText=()=>!!i.value.trim();return w}
 const ini=n=>(n||'?').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
 
 function alerts(){const b=$('#alerts');b.replaceChildren();const o=tasks.filter(t=>t.status!=='Done'),mk=(c,x,go)=>b.append(h('div',{class:'alert '+c},x,h('button',{class:'s',onclick:()=>{tab=go;render()}},'Ver')));
@@ -94,7 +100,7 @@ function card(t){const s=st(t),c=h('div',{class:'card'}),open=exp===t.id;
  d.append(r);
  if(sub==='u')d.append(upForm(t));
  if(sub==='h'){const tx=h('textarea',{rows:2,placeholder:'¿Para qué se asigna el apoyo? (ej. validar el reporte)'});tx.value=t.issueTxt||'';
-  d.append(h('div',{class:'form',style:'margin-top:8px'},h('div',{class:'full'},tx),h('div',{class:'full'},picker('Sumar a alguien para ayudar…',id=>save(t,{issue:true,issueTxt:tx.value.trim(),helpers:[...new Set([...(t.helpers||[]),id])]}))),h('div',{class:'full'},h('button',{class:'p',onclick:()=>{sub=null;save(t,{issue:true,issueTxt:tx.value.trim()})}},'Asignar apoyo'))))}
+  d.append(h('div',{class:'form',style:'margin-top:8px'},h('div',{class:'full'},tx),h('div',{class:'full'},picker('Sumar a alguien: escribe nombre o correo',id=>{sub=null;save(t,{issue:true,issueTxt:tx.value.trim(),helpers:[...new Set([...(t.helpers||[]),id])]})})),h('div',{class:'full'},h('button',{class:'p',onclick:()=>{sub=null;save(t,{issue:true,issueTxt:tx.value.trim()})}},'Asignar apoyo'))))}
  if(sub==='r'||sub==='a'){const a=sub==='a',dt=h('input',{type:'date',min:today()}),w=h('input',{placeholder:'Motivo (obligatorio)'});
   d.append(h('div',{class:'row'},dt,w,h('button',{class:'s p',onclick:()=>{if(!dt.value||!w.value.trim())return alert('Indica fecha y motivo.');sub=null;a?approve(t,dt.value,w.value.trim()):save(t,{reqDate:dt.value,reqWhy:w.value.trim()})}},a?'Guardar':'Enviar solicitud')))}
  const ups=t.ups||[],rp=t.reprog||[];
@@ -113,10 +119,11 @@ function upForm(t){const sel=h('select',{},COLS.map(([v,l])=>h('option',{value:v
 
 function formView(){const f=h('div',{class:'card'}),pr=h('input',{list:'pl',placeholder:'Proceso (ej. Inventario)'}),ac=h('textarea',{rows:2,placeholder:'ACCIÓN'}),nt=h('input',{placeholder:'Comentario inicial (opcional)'}),chips=h('div'),or=h('input',{type:'date',value:today()}),fi=h('input',{type:'date'}),td=h('input',{type:'checkbox',style:'width:auto'});
  const dc=()=>chips.replaceChildren(...draft.ids.map(i=>h('span',{class:'pk',onclick:()=>{draft.ids=draft.ids.filter(x=>x!==i);dc()}},nm(i)+' ✕')));dc();
+ const pk=picker('Responsable: escribe nombre o correo',id=>{if(!draft.ids.includes(id))draft.ids.push(id);dc()});
  f.append(h('datalist',{id:'pl'},PROC.map(p=>h('option',{value:p}))),h('div',{class:'form'},h('div',{},pr),h('div',{class:'meta'},`Se registra en ${tipo}`),h('div',{class:'full'},ac),
-  h('div',{class:'full'},picker('Responsable: escribe un nombre',id=>{if(!draft.ids.includes(id))draft.ids.push(id);dc()}),chips,h('label',{},td,' TODOS (todo el equipo)')),
+  h('div',{class:'full'},pk,chips,h('label',{},td,' TODOS (todo el equipo)')),
   h('div',{},h('label',{},'F. ORIGEN'),or),h('div',{},h('label',{},'F. FIN'),fi),h('div',{class:'full'},nt),
-  h('div',{class:'full row'},h('button',{class:'p',onclick:async()=>{if(!ac.value.trim()||!fi.value||(!td.checked&&!draft.ids.length))return alert('Falta la acción, el responsable o la F. FIN.');if(fi.value<or.value)return alert('La F. FIN no puede ser anterior al origen.');
+  h('div',{class:'full row'},h('button',{class:'p',onclick:async()=>{if(!td.checked&&!draft.ids.length&&pk.hasText()&&!pk.autoPick())return alert('Elige a la persona de la lista que aparece al escribir su nombre.');if(!ac.value.trim()||!fi.value||(!td.checked&&!draft.ids.length))return alert('Falta la acción, el responsable o la F. FIN.');if(fi.value<or.value)return alert('La F. FIN no puede ser anterior al origen.');
    try{await db.collection('tasks').add({tipo,proceso:pr.value.trim()||'—',accion:ac.value.trim(),ids:draft.ids,todos:td.checked,assigner:meId,origen:or.value,fin:fi.value,status:'To start',pct:0,nota:nt.value.trim(),reprog:[],ups:[],created:new Date().toISOString()});draft={ids:[],todos:false};showForm=false;tab='by';render()}catch(e){alert('No se pudo crear: '+(e.message||e.code))}}},'Asignar'),h('button',{onclick:()=>{showForm=false;render()}},'Cancelar'))));return f}
 
 const XS={'To start':'To start','In Progress':'In Progress','Done':'Done'};
@@ -141,6 +148,7 @@ async function importXlsx(f,btn){if(!window.XLSX)return alert('No se cargó el l
    try{await db.collection('tasks').add(t);n++;btn.textContent='Importando… '+n}catch(e){alert('Error al importar: '+(e.message||e.code));return}}}
  btn.textContent='Importar Excel';alert(`Importadas ${n} acciones`+(skip?` (${skip} ya existían)`:'')+'.')}
 
+let pend=false;function auto(){const a=document.activeElement;if(showForm||sub||(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&$('#view').contains(a))){pend=true;return}pend=false;render()}
 function render(){$('#me').textContent=meName?'Sesión: '+meName:'';
  const tp=$('#tipos');tp.replaceChildren();[['PLAN','Actividades (PLAN)'],['PDCA','PDCA']].forEach(([k,l])=>tp.append(h('button',{class:tipo===k?'on':'',onclick:()=>{tipo=k;render()}},l)));alerts();
  const tb=$('#tabs');tb.replaceChildren();[['mine','Asignadas a mí'],['by','Asignadas por mí'],['all','Todo el equipo']].forEach(([k,l])=>tb.append(h('button',{class:tab===k?'on':'',onclick:()=>{tab=k;render()}},l)));
@@ -155,6 +163,6 @@ function render(){$('#me').textContent=meName?'Sesión: '+meName:'';
 (async()=>{render();const lt=setTimeout(()=>{$('#view').replaceChildren(h('div',{class:'empty'},'No se pudo cargar. Abre el enlace con tu cuenta de Claude e inténtalo de nuevo.'))},120000);
  try{user=await claude.use('user');db=await claude.use('db');assets=await claude.use('assets');dl=await claude.use('downloads');if(!user||!db)return;
   const me=await user.me();meId=me.id;meName=me.name;names[meId]=me.name;
-  db.collection('tasks').onSnapshot(async s=>{clearTimeout(lt);tasks=s.docs.map(d=>norm({id:d.id,...d.data()}));await resolveNames();render()},e=>{clearTimeout(lt);$('#view').replaceChildren(h('div',{class:'empty'},'Sin acceso a los datos: '+(e.message||e.code)))});
-  setInterval(render,60000)}catch(e){}})();
+  db.collection('tasks').onSnapshot(async s=>{clearTimeout(lt);tasks=s.docs.map(d=>norm({id:d.id,...d.data()}));await resolveNames();auto()},e=>{clearTimeout(lt);$('#view').replaceChildren(h('div',{class:'empty'},'Sin acceso a los datos: '+(e.message||e.code)))});
+  setInterval(auto,60000)}catch(e){}})();
 </script></body></html>
