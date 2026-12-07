@@ -1,6 +1,6 @@
 # Action Tracker · Alicorp (Vercel + GitHub + Supabase)
 
-Archivos: `index.html` (el app), `shim.js` (conexión a Supabase), `config.js` (tus claves), `schema.sql` (base de datos).
+Archivos: `index.html` (el app), `shim.js` (conexión a Supabase), `export.js` y `plantilla.xlsx` (descarga del Excel con TU diseño), `config.js` (tus claves), `schema.sql` (base de datos).
 No necesita instalar nada ni compilar.
 
 ## 1. Supabase (base de datos y usuarios)
@@ -10,24 +10,17 @@ No necesita instalar nada ni compilar.
    - La clave `service_role` es secreta: NO va en `config.js` ni en GitHub.
 4. Authentication > Sign In / Providers > Email: **apaga "Allow new users to sign up"**. Así nadie puede registrarse solo.
 
-### Crear los usuarios (tú, como administrador)
-1. Supabase > Authentication > Users > **Add user > Create new user**.
-2. Escribe el correo y la contraseña, y marca **Auto Confirm User**. Repite por cada persona.
-3. El app muestra como nombre lo que está antes del @. Para poner el nombre completo de todos de una vez, pega esto en el SQL Editor y cambia los datos (una línea por persona):
-```sql
-update profiles p set name=v.nombre
-from (values
-  ('noemi@correo.com','Noemi Valverde Santos'),
-  ('pablo@correo.com','Pablo Alba Jimenez')
-) as v(correo,nombre)
-where lower(p.email)=lower(v.correo);
-```
-   Al asignar una acción, el app busca por nombre o por correo y muestra ambos.
-4. Para cambiar o resetear una contraseña: Authentication > Users > los tres puntos del usuario > Send password recovery, o Update user. Las personas no pueden cambiar su contraseña: solo tú la asignas y la cambias.
+### Administradora y usuarios
+- **La primera cuenta que se crea es la administradora.** Borra los usuarios de prueba (Authentication > Users) y crea primero la tuya.
+  Solo ella ve los botones "Importar Excel", "Descargar Excel" y "Equipo".
+- Para crear cada cuenta: Authentication > Users > Add user > Create new user, con el correo, la contraseña y "Auto Confirm User".
+- Los nombres completos los corriges dentro del app: botón **Equipo** (solo administradora). Ahí también puedes nombrar a otra administradora.
+- Si tu cuenta ya existe y no es administradora, pega en el SQL Editor: `update profiles set role='admin' where lower(email)=lower('TU_CORREO');`
+- Para cambiar o resetear una contraseña: Authentication > Users > los tres puntos del usuario > Update user.
 
 ## 2. GitHub
 1. Crea un repositorio privado.
-2. Sube los archivos de esta carpeta (Add file > Upload files).
+2. Sube los archivos de esta carpeta (Add file > Upload files), incluido `plantilla.xlsx`. Si un archivo ya existe, se reemplaza. **Si ya pegaste tus claves en `config.js`, NO subas ese archivo otra vez** (borraría tus claves).
 
 ## 3. Vercel
 1. vercel.com > Add New > Project > importa el repositorio.
@@ -35,7 +28,7 @@ where lower(p.email)=lower(v.correo);
 3. Copia la URL que te da Vercel y pégala en Supabase > Authentication > URL Configuration > Site URL.
 
 ## 4. Primer uso
-1. Crea tu usuario y entra a la URL de Vercel con tu correo y contraseña.
+1. Entra a la URL de Vercel con la cuenta de administradora.
 2. Pulsa "Importar Excel" y selecciona tu archivo (hojas PLAN y PDCA).
 3. Crea los usuarios del equipo (ver arriba, cualquier correo sirve) y compárteles la URL, su correo y su contraseña.
 
@@ -65,7 +58,7 @@ function main(workbook: ExcelScript.Workbook, hoja: string, filas: (string | num
 ```
 Importante: este flujo reescribe las filas desde la fila 8 (A a N). Si alguien edita esas celdas en el Excel, se pierde en la siguiente sincronización: la base de datos manda. Las fórmulas del resumen (ESTATUS) y los colores de status se conservan.
 
-Si TI no permite Power Automate, el botón **Descargar Excel** del app sigue generando el archivo con el mismo formato.
+Si TI no permite Power Automate, el botón **Descargar Excel** genera tu archivo a partir de `plantilla.xlsx`: mismo diseño, colores, barras de progreso, listas desplegables y tabla dinámica ESTATUS (se actualiza al abrir). Para cambiar el diseño, reemplaza `plantilla.xlsx` en GitHub por tu versión nueva.
 
 ## Seguridad (resumen)
 - Todo requiere cuenta. Solo quien asignó (o filas importadas sin dueño) puede eliminar una acción.

@@ -4,6 +4,8 @@
 <title>Action Tracker</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="export.js"></script>
 <script src="config.js"></script>
 <script src="shim.js"></script>
 <style>
@@ -49,13 +51,13 @@ input,textarea,select{width:100%;border:1px solid var(--bd);background:var(--car
 const $=s=>document.querySelector(s);
 function h(t,a,...k){const e=document.createElement(t);for(const x in(a||{})){if(a[x]==null||a[x]===false)continue;if(x==='class')e.className=a[x];else if(x.startsWith('on'))e.addEventListener(x.slice(2),a[x]);else e.setAttribute(x,a[x])}k.flat().forEach(c=>{if(c!=null&&c!==false)e.append(c.nodeType?c:document.createTextNode(c))});return e}
 const COLS=[['To start','PENDIENTE'],['In Progress','EN PROCESO'],['Done','CERRADO']],PROC=['Inventario','Operaciones','QHSE','BPE','RH','Liquidación','CALIDAD','Inmovilizados','TODOS'];
-let db,user,assets,dl,meId=null,meName='',tasks=[],names={},tipo='PLAN',tab='all',fl='',showForm=false,exp=null,sub=null,draft={ids:[],todos:false};
+let db,user,assets,dl,meId=null,meName='',meEmail='',isAdmin=false,teamView=false,tasks=[],names={},tipo='PLAN',tab='all',fl='',showForm=false,exp=null,sub=null,draft={ids:[],todos:false};
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),today=()=>ymd(new Date());
 const fmt=s=>s?s.split('-').reverse().join('/'):'—',nm=i=>names[i]||'Alguien',eff=t=>t.reprog&&t.reprog.length?t.reprog[t.reprog.length-1].date:t.fin;
 const resp=t=>t.todos?'TODOS':(t.ids||[]).map(nm).join(' / ')||t.respTxt||'—';
 const legacy=t=>!(t.ids||[]).length&&!t.todos;
 const mineT=t=>t.todos||legacy(t)||(t.ids||[]).includes(meId)||(t.helpers||[]).includes(meId);
-const isA=t=>t.assigner===meId||!t.assigner;
+const isA=t=>t.assigner===meId||!t.assigner||isAdmin;
 function norm(t){const s=t.status;if(['To start','In Progress','Done'].includes(s))return t;const o={...t};
  if(s==='Issue'){o.status='In Progress';o.issue=true}else if(s==='On_hold'){o.status='To start';o.hold=true}else if(s==='Controlled')o.status='Done';else if(s==='Cancelled'){o.status='Done';o.cancel=true}else o.status='To start';return o}
 function st(t){if(t.status==='Done')return'';const e=eff(t),n=today();if(e<n)return'bad';const l=new Date();l.setDate(l.getDate()+2);return e<=ymd(l)?'warn':''}
@@ -70,7 +72,7 @@ function picker(label,on){let last=[];const i=h('input',{placeholder:label}),r=h
  w.autoPick=()=>{if(last.length===1){pick(last[0]);return true}return false};w.hasText=()=>!!i.value.trim();return w}
 const ini=n=>(n||'?').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
 
-function alerts(){const b=$('#alerts');b.replaceChildren();const o=tasks.filter(t=>t.status!=='Done'),mk=(c,x,go)=>b.append(h('div',{class:'alert '+c},x,h('button',{class:'s',onclick:()=>{tab=go;render()}},'Ver')));
+function alerts(){const b=$('#alerts');b.replaceChildren();const o=tasks.filter(t=>t.status!=='Done'),mk=(c,x,go)=>b.append(h('div',{class:'alert '+c},x,h('button',{class:'s',onclick:()=>{tab=go;teamView=false;render()}},'Ver')));
  let n=o.filter(t=>mineT(t)&&!legacy(t)&&st(t)==='bad').length;if(n)mk('bad',`Tienes ${n} acción(es) vencida(s).`,'mine');
  n=o.filter(t=>mineT(t)&&!legacy(t)&&st(t)==='warn').length;if(n)mk('warn',`${n} acción(es) tuyas vencen en 2 días o menos.`,'mine');
  n=o.filter(t=>(t.helpers||[]).includes(meId)).length;if(n)mk('warn',`Te asignaron como apoyo en ${n} acción(es).`,'mine');
@@ -126,16 +128,14 @@ function formView(){const f=h('div',{class:'card'}),pr=h('input',{list:'pl',plac
   h('div',{class:'full row'},h('button',{class:'p',onclick:async()=>{if(!td.checked&&!draft.ids.length&&pk.hasText()&&!pk.autoPick())return alert('Elige a la persona de la lista que aparece al escribir su nombre.');if(!ac.value.trim()||!fi.value||(!td.checked&&!draft.ids.length))return alert('Falta la acción, el responsable o la F. FIN.');if(fi.value<or.value)return alert('La F. FIN no puede ser anterior al origen.');
    try{await db.collection('tasks').add({tipo,proceso:pr.value.trim()||'—',accion:ac.value.trim(),ids:draft.ids,todos:td.checked,assigner:meId,origen:or.value,fin:fi.value,status:'To start',pct:0,nota:nt.value.trim(),reprog:[],ups:[],created:new Date().toISOString()});draft={ids:[],todos:false};showForm=false;tab='by';render()}catch(e){alert('No se pudo crear: '+(e.message||e.code))}}},'Asignar'),h('button',{onclick:()=>{showForm=false;render()}},'Cancelar'))));return f}
 
-const XS={'To start':'To start','In Progress':'In Progress','Done':'Done'};
-function xst(t){return t.cancel?'Cancelled':t.status==='Done'?'Done':t.issue?'Issue':t.hold?'On_hold':st(t)==='bad'?'Delay':XS[t.status]}
-function exportXlsx(){if(!dl||!window.XLSX)return alert('La descarga no está disponible aquí.');const H=['ITEM','Proceso','ACCIÓN','RESPONSABLE','F. ORIGEN','F.FIN','F.REPROGRAMADO','F.REPROGRAMAR','STATUS','% PROG.','COMENTARIOS','REPROGRAMACIÓN 1','REPROGRAMACIÓN 2','REPROGRAMACIÓN 3'],D=s=>s?new Date(s+'T00:00:00'):null,wb=XLSX.utils.book_new();
- ['PLAN','PDCA'].forEach(k=>{const L=tasks.filter(t=>(t.tipo||'PLAN')===k).sort((a,b)=>(a.created||'')<(b.created||'')?-1:1);
-  const rows=L.map((t,i)=>{const rp=t.reprog||[],cm=[t.nota,t.issue&&'APOYO: '+(t.issueTxt||'')+((t.helpers||[]).length?' (ayudan: '+t.helpers.map(nm).join(', ')+')':''),...(t.ups||[]).map(u=>`${new Date(u.at).toLocaleDateString('es-PE')} ${nm(u.by)}: ${u.txt||''}${u.ph&&u.ph.length?` [${u.ph.length} foto(s)]`:''}`)].filter(Boolean).join(' | ');
-   return[i+1,t.proceso,t.accion,resp(t),D(t.origen),D(t.fin),rp.length?D(eff(t)):null,D(t.reqDate),xst(t),(t.pct||0)/100,cm,D(rp[0]&&rp[0].date),D(rp[1]&&rp[1].date),D(rp[2]&&rp[2].date)]});
-  const ws=XLSX.utils.aoa_to_sheet([['ACTION TRACKER'],['SITE: ALICORP'],[k==='PDCA'?'PDCA':'Diálogos Diarios - Action Log Board'],[],[],[],H,...rows],{cellDates:true});
-  ws['!cols']=[6,16,50,26,12,12,14,14,12,9,60,14,14,14].map(w=>({wch:w}));
-  Object.keys(ws).forEach(a=>{const c=ws[a];if(c&&c.t==='d')c.z='dd/mm/yyyy';const m=/^J(\d+)$/.exec(a);if(m&&+m[1]>7&&c.t==='n')c.z='0%'});XLSX.utils.book_append_sheet(wb,ws,k)});
- dl.save({filename:'Action_Tracker_'+today()+'.xlsx',data:new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',cellDates:true})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}).catch(()=>{})}
+function xst(t){return t.cancel?'Cancelled':t.status==='Done'?'Done':t.issue?'Issue':t.hold?'On_hold':st(t)==='bad'?'Delay':t.status}
+async function exportXlsx(){if(!window.JSZip||!window.buildXlsx||!dl)return alert('No se cargó el generador de Excel. Recarga la página.');
+ try{const buf=await (await fetch('plantilla.xlsx')).arrayBuffer(),S=excelSerial,sh={};
+  ['PLAN','PDCA'].forEach(k=>{sh[k]=tasks.filter(t=>(t.tipo||'PLAN')===k).sort((a,b)=>(a.created||'')<(b.created||'')?-1:1).map((t,i)=>{const rp=t.reprog||[],cm=[t.nota,t.issue&&'APOYO: '+(t.issueTxt||'')+((t.helpers||[]).length?' (ayudan: '+t.helpers.map(nm).join(', ')+')':''),...(t.ups||[]).map(u=>`${new Date(u.at).toLocaleDateString('es-PE')} ${nm(u.by)}: ${u.txt||''}${u.ph&&u.ph.length?` [${u.ph.length} foto(s)]`:''}`)].filter(Boolean).join(' | ');
+   return[i+1,t.proceso,t.accion,resp(t),S(t.origen),S(t.fin),rp.length?S(eff(t)):null,S(t.reqDate),xst(t),(t.pct||0)/100,cm,S(rp[0]&&rp[0].date),S(rp[1]&&rp[1].date),S(rp[2]&&rp[2].date)]})});
+  const out=await buildXlsx(JSZip,buf,sh,{date:new Date().toLocaleDateString('es-PE'),by:meName});
+  await dl.save({filename:'Action_Tracker_Log_Board_Alicorp_'+today()+'.xlsx',data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})})}
+ catch(e){alert('No se pudo generar el Excel: '+(e.message||e))}}
 
 async function importXlsx(f,btn){if(!window.XLSX)return alert('No se cargó el lector de Excel.');
  const D=v=>{if(v instanceof Date)return ymd(new Date(v.getTime()+432e5));const m=/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(String(v||'').trim());return m?`${m[3]}-${pad(m[2])}-${pad(m[1])}`:''};
@@ -148,13 +148,17 @@ async function importXlsx(f,btn){if(!window.XLSX)return alert('No se cargó el l
    try{await db.collection('tasks').add(t);n++;btn.textContent='Importando… '+n}catch(e){alert('Error al importar: '+(e.message||e.code));return}}}
  btn.textContent='Importar Excel';alert(`Importadas ${n} acciones`+(skip?` (${skip} ya existían)`:'')+'.')}
 
+function teamPanel(){const c=h('div',{class:'card'},h('h3',{style:'margin:0 0 4px'},'Equipo'),h('div',{class:'meta'},'Corrige aquí el nombre completo de cada persona. Las cuentas nuevas (correo y contraseña) se crean en Supabase > Authentication > Users.')),box=h('div');c.append(box);
+ teamApi.list().then(L=>L.forEach(p=>{const n=h('input',{value:p.name,style:'min-width:200px;flex:1'}),sel=h('select',{style:'width:150px'},['user','admin'].map(r=>h('option',{value:r,selected:r===p.role?'':null},r==='admin'?'Administradora':'Usuario')));
+  box.append(h('div',{class:'row'},h('span',{class:'meta',style:'min-width:220px'},p.email),n,sel,h('button',{class:'s p',onclick:async()=>{try{await teamApi.save(p.id,n.value.trim(),sel.value);names[p.id]=n.value.trim();alert('Guardado')}catch(e){alert('No se pudo guardar: '+(e.message||e))}}},'Guardar')))})).catch(e=>box.append('No se pudo cargar el equipo: '+(e.message||e)));return c}
 let pend=false;function auto(){const a=document.activeElement;if(showForm||sub||(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&$('#view').contains(a))){pend=true;return}pend=false;render()}
-function render(){$('#me').textContent=meName?'Sesión: '+meName:'';
- const tp=$('#tipos');tp.replaceChildren();[['PLAN','Actividades (PLAN)'],['PDCA','PDCA']].forEach(([k,l])=>tp.append(h('button',{class:tipo===k?'on':'',onclick:()=>{tipo=k;render()}},l)));alerts();
- const tb=$('#tabs');tb.replaceChildren();[['mine','Asignadas a mí'],['by','Asignadas por mí'],['all','Todo el equipo']].forEach(([k,l])=>tb.append(h('button',{class:tab===k?'on':'',onclick:()=>{tab=k;render()}},l)));
+function render(){$('#me').textContent=meName?('Sesión: '+meName+(isAdmin?' (Administradora)':'')+(meEmail?' · '+meEmail:'')):'';
+ const tp=$('#tipos');tp.replaceChildren();[['PLAN','Actividades (PLAN)'],['PDCA','PDCA']].forEach(([k,l])=>tp.append(h('button',{class:tipo===k?'on':'',onclick:()=>{tipo=k;teamView=false;render()}},l)));alerts();
+ const tb=$('#tabs');tb.replaceChildren();[['mine','Asignadas a mí'],['by','Asignadas por mí'],['all','Todo el equipo']].forEach(([k,l])=>tb.append(h('button',{class:tab===k?'on':'',onclick:()=>{tab=k;teamView=false;render()}},l)));
  const fi=h('input',{type:'file',accept:'.xlsx',style:'display:none'}),ib=h('button',{onclick:()=>fi.click()},'Importar Excel');fi.onchange=()=>fi.files[0]&&importXlsx(fi.files[0],ib);
- tb.append(h('button',{class:'p',onclick:()=>{showForm=!showForm;render()}},'+ Nueva acción'),h('button',{onclick:exportXlsx},'Descargar Excel'),ib,fi);
+ tb.append(h('button',{class:'p',onclick:()=>{showForm=!showForm;render()}},'+ Nueva acción'),isAdmin&&h('button',{onclick:exportXlsx},'Descargar Excel'),isAdmin&&ib,isAdmin&&fi,isAdmin&&h('button',{class:teamView?'on':'',onclick:()=>{teamView=!teamView;render()}},'Equipo'));
  const v=$('#view');v.replaceChildren();if(showForm)v.append(formView());
+ if(teamView){v.append(teamPanel());return}
  v.append(h('select',{style:'max-width:240px;margin-bottom:10px',onchange:e=>{fl=e.target.value;render()}},[['','Todas'],['late','Solo vencidas'],['issue','Con apoyo asignado'],['hold','En pausa']].map(([x,l])=>h('option',{value:x,selected:x===fl?'':null},l))));
  let L=tasks.filter(t=>(t.tipo||'PLAN')===tipo&&(tab==='all'||(tab==='mine'?mineT(t)&&!legacy(t):t.assigner===meId)));
  if(fl==='late')L=L.filter(t=>st(t)==='bad');if(fl==='issue')L=L.filter(t=>t.issue);if(fl==='hold')L=L.filter(t=>t.hold);
@@ -162,7 +166,7 @@ function render(){$('#me').textContent=meName?'Sesión: '+meName:'';
 
 (async()=>{render();const lt=setTimeout(()=>{$('#view').replaceChildren(h('div',{class:'empty'},'No se pudo cargar. Abre el enlace con tu cuenta de Claude e inténtalo de nuevo.'))},120000);
  try{user=await claude.use('user');db=await claude.use('db');assets=await claude.use('assets');dl=await claude.use('downloads');if(!user||!db)return;
-  const me=await user.me();meId=me.id;meName=me.name;names[meId]=me.name;
+  const me=await user.me();meId=me.id;meName=me.name;meEmail=me.email||'';isAdmin=me.role==='admin';names[meId]=me.name;render();
   db.collection('tasks').onSnapshot(async s=>{clearTimeout(lt);tasks=s.docs.map(d=>norm({id:d.id,...d.data()}));await resolveNames();auto()},e=>{clearTimeout(lt);$('#view').replaceChildren(h('div',{class:'empty'},'Sin acceso a los datos: '+(e.message||e.code)))});
   setInterval(auto,60000)}catch(e){}})();
 </script></body></html>

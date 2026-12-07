@@ -2,24 +2,33 @@
 
 -- 1) Tablas
 create table if not exists profiles(id uuid primary key references auth.users on delete cascade, name text not null, email text, created_at timestamptz default now());
+alter table profiles add column if not exists role text not null default 'user';
 create table if not exists tasks(id text primary key, data jsonb not null, updated_at timestamptz default now());
 
 -- 2) No hay registro libre: las cuentas las crea el administrador en el panel de Supabase
 drop trigger if exists solo_dominio on auth.users;
 
--- 3) Perfil automático al crear cuenta
+-- 3) Perfil automático al crear cuenta: la PRIMERA cuenta creada es administradora
 create or replace function public.crear_perfil() returns trigger language plpgsql security definer set search_path=public as $$
-begin insert into profiles(id,name,email) values(new.id,coalesce(new.raw_user_meta_data->>'name',split_part(new.email,'@',1)),new.email); return new; end $$;
+begin insert into profiles(id,name,email,role) values(new.id,coalesce(new.raw_user_meta_data->>'name',split_part(new.email,'@',1)),new.email,case when exists(select 1 from profiles) then 'user' else 'admin' end); return new; end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.crear_perfil();
 
--- 4) Seguridad por filas (solo usuarios con sesión)
+create or replace function public.es_admin() returns boolean language sql security definer stable set search_path=public as $$
+select exists(select 1 from profiles where id=auth.uid() and role='admin') $$;
+
+-- 4) Permisos y seguridad por filas (solo usuarios con sesión)
+grant usage on schema public to authenticated;
+grant select,insert,update,delete on public.tasks to authenticated;
+grant select,update on public.profiles to authenticated;
+grant execute on function public.es_admin() to authenticated;
 alter table profiles enable row level security;
 alter table tasks enable row level security;
 drop policy if exists "ver perfiles" on profiles;
 create policy "ver perfiles" on profiles for select to authenticated using (true);
 drop policy if exists "editar mi perfil" on profiles;
-create policy "editar mi perfil" on profiles for update to authenticated using (id=auth.uid());
+drop policy if exists "admin edita perfiles" on profiles;
+create policy "admin edita perfiles" on profiles for update to authenticated using (es_admin()) with check (es_admin());
 drop policy if exists "ver tareas" on tasks;
 create policy "ver tareas" on tasks for select to authenticated using (true);
 drop policy if exists "crear tareas" on tasks;
@@ -27,7 +36,7 @@ create policy "crear tareas" on tasks for insert to authenticated with check (tr
 drop policy if exists "editar tareas" on tasks;
 create policy "editar tareas" on tasks for update to authenticated using (true) with check (true);
 drop policy if exists "borrar tareas" on tasks;
-create policy "borrar tareas" on tasks for delete to authenticated using (data->>'assigner'=auth.uid()::text or data->>'assigner' is null);
+create policy "borrar tareas" on tasks for delete to authenticated using (data->>'assigner'=auth.uid()::text or data->>'assigner' is null or es_admin());
 
 -- 5) Tiempo real y fotos
 do $$ begin alter publication supabase_realtime add table tasks; exception when duplicate_object then null; end $$;

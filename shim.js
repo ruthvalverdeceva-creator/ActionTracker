@@ -10,7 +10,7 @@ function login(){return new Promise(res=>{
 const ready=(async()=>{let{data}=await sb.auth.getSession();if(!data.session){if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r));await login()}return(await sb.auth.getSession()).data.session})();
 ready.then(()=>{const add=()=>{const b=document.createElement('button');b.className='s';b.textContent='Salir';b.onclick=async()=>{await sb.auth.signOut();location.reload()};document.querySelector('header').append(b)};document.readyState==='loading'?document.addEventListener('DOMContentLoaded',add):add()});
 const user={
- me:async()=>{const u=(await ready).user,{data}=await sb.from('profiles').select('name').eq('id',u.id).maybeSingle();return{id:u.id,name:(data&&data.name)||(u.user_metadata&&u.user_metadata.name)||u.email}},
+ me:async()=>{const u=(await ready).user,{data}=await sb.from('profiles').select('name,role,email').eq('id',u.id).maybeSingle();return{id:u.id,name:(data&&data.name)||(u.user_metadata&&u.user_metadata.name)||u.email,role:(data&&data.role)||'user',email:u.email}},
  profiles:async ids=>{ids=[].concat(ids);const o={};if(!ids.length)return o;const{data}=await sb.from('profiles').select('id,name').in('id',ids);(data||[]).forEach(p=>o[p.id]={id:p.id,name:p.name});return o},
  search:async q=>{const ws=q.replace(/[%,()*]/g,' ').trim().split(/\s+/).filter(Boolean);if(!ws.length)return[];let r=sb.from('profiles').select('id,name,email');ws.forEach(w=>{r=r.or(`name.ilike.%${w}%,email.ilike.%${w}%`)});const{data}=await r.order('name').limit(6);return data||[]}};
 const db={
@@ -23,5 +23,6 @@ const db={
   delete:async()=>{const{error}=await sb.from(n).delete().eq('id',id);if(error)throw error}}}};
 const assets={upload:async blob=>{const id=crypto.randomUUID()+'.jpg',{error}=await sb.storage.from('evidencias').upload(id,blob,{contentType:'image/jpeg'});if(error)throw error;return{id}}};
 const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();return{status:'saved'}}};
+window.teamApi={list:async()=>{const{data,error}=await sb.from('profiles').select('id,name,email,role').order('name');if(error)throw error;return data||[]},save:async(id,name,role)=>{const{error}=await sb.from('profiles').update({name,role}).eq('id',id);if(error)throw error}};
 window.claude={use:async n=>({user,db,assets,downloads}[n]||null)};
 })();
