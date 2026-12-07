@@ -61,7 +61,7 @@ const isA=t=>t.assigner===meId||!t.assigner||isAdmin;
 function norm(t){const s=t.status;if(['To start','In Progress','Done'].includes(s))return t;const o={...t};
  if(s==='Issue'){o.status='In Progress';o.issue=true}else if(s==='On_hold'){o.status='To start';o.hold=true}else if(s==='Controlled')o.status='Done';else if(s==='Cancelled'){o.status='Done';o.cancel=true}else o.status='To start';return o}
 function st(t){if(t.status==='Done')return'';const e=eff(t),n=today();if(e<n)return'bad';const l=new Date();l.setDate(l.getDate()+2);return e<=ymd(l)?'warn':''}
-async function resolveNames(){const ids=[...new Set(tasks.flatMap(t=>[t.assigner,...(t.ids||[]),...(t.helpers||[])]).filter(Boolean))];try{const p=await user.profiles(ids);ids.forEach(i=>names[i]=p[i]&&p[i].name||'Alguien')}catch(e){}}
+async function resolveNames(){const ids=[...new Set(tasks.flatMap(t=>[t.assigner,t.closedBy,...(t.ids||[]),...(t.helpers||[]),...(t.ups||[]).map(u=>u.by)]).filter(Boolean))];try{const p=await user.profiles(ids);ids.forEach(i=>names[i]=p[i]&&p[i].name||'Alguien')}catch(e){}}
 async function save(t,patch){const n={...t,...patch};delete n.id;delete n._d;try{await db.doc('tasks/'+t.id).set(n)}catch(e){alert('No se pudo guardar: '+(e.message||e.code))}}
 function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.72)};i.onerror=()=>r(f);i.src=URL.createObjectURL(f)})}
 function picker(label,on){let last=[];const i=h('input',{placeholder:label}),r=h('div'),w=h('div',{},i,r);
@@ -77,7 +77,7 @@ function alerts(){const b=$('#alerts');b.replaceChildren();const o=tasks.filter(
  n=o.filter(t=>mineT(t)&&!legacy(t)&&st(t)==='warn').length;if(n)mk('warn',`${n} acción(es) tuyas vencen en 2 días o menos.`,'mine');
  n=o.filter(t=>(t.helpers||[]).includes(meId)).length;if(n)mk('warn',`Te asignaron como apoyo en ${n} acción(es).`,'mine');
  n=o.filter(t=>t.assigner===meId&&t.reqDate).length;if(n)mk('warn',`${n} solicitud(es) de reprogramación esperan tu respuesta.`,'by');
- tasks.filter(t=>t.assigner===meId&&t.status==='Done'&&t.seen===false&&!mineT(t)).forEach(t=>b.append(h('div',{class:'alert ok'},`Cerrada: ${t.accion}`,h('button',{class:'s',onclick:()=>save(t,{seen:true})},'Visto'))))}
+ tasks.filter(t=>t.assigner===meId&&t.status==='Done'&&t.seen===false&&t.closedBy&&t.closedBy!==meId).forEach(t=>b.append(h('div',{class:'alert ok'},`${nm(t.closedBy)} cerró: ${t.accion}`,h('button',{class:'s',onclick:()=>save(t,{seen:true})},'Visto'))))}
 
 function card(t){const s=st(t),c=h('div',{class:'card'}),open=exp===t.id;
  const ch=h('div',{class:'chips'},h('span',{class:'chip '+(t.status==='Done'?'ok':s)},'📅 '+fmt(eff(t))+(t.reprog&&t.reprog.length?' (repr.)':'')),
@@ -115,7 +115,7 @@ function upForm(t){const sel=h('select',{},COLS.map(([v,l])=>h('option',{value:v
  btn.onclick=async()=>{const status=sel.value,files=[...ph.files];if(status==='Done'&&!tx.value.trim()&&!files.length)return alert('Para cerrar adjunta una foto de evidencia o un comentario.');
   btn.disabled=true;btn.textContent='Enviando…';const ids=[];
   try{if(files.length){if(!assets)throw{message:'No tienes permiso para subir fotos en esta página.'};for(const f of files)ids.push((await assets.upload(await shrink(f))).id)}
-   const p=status==='Done'?100:Math.max(0,Math.min(100,+pc.value||0));sub=null;await save(t,{status,pct:p,seen:status==='Done'?false:null,ups:[...(t.ups||[]),{by:meId,at:new Date().toISOString(),status,pct:p,txt:tx.value.trim(),ph:ids}]})}
+   const p=status==='Done'?100:Math.max(0,Math.min(100,+pc.value||0));sub=null;await save(t,{status,pct:p,seen:status==='Done'?false:null,closedBy:status==='Done'?meId:null,ups:[...(t.ups||[]),{by:meId,at:new Date().toISOString(),status,pct:p,txt:tx.value.trim(),ph:ids}]})}
   catch(e){alert(e.message||'Error al subir la foto');btn.disabled=false;btn.textContent='Enviar reporte'}};
  return h('div',{class:'form',style:'margin-top:8px'},h('div',{},h('label',{},'Estado'),sel),h('div',{},h('label',{},'% de avance'),pc),h('div',{class:'full'},tx),h('div',{class:'full'},h('label',{},'Foto o evidencia (con el celular puedes tomarla en el momento)'),ph),h('div',{class:'full'},btn))}
 
